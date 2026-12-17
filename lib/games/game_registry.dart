@@ -43,15 +43,13 @@ class GameDefinition {
 String _poolInstructions(int playerCount) {
   final colorText = switch (playerCount) {
     1 => 'Play solo: pot the balls using the white cue ball.',
-    2 => 'Player 1 plays the red balls, player 2 the yellow ones.',
-    3 => 'Each player has their own colour: red, yellow and blue.',
-    _ => 'Each player has their own colour: red, yellow, blue and purple.',
+    2 => 'Player 1 plays the red balls, player 2 the yellow ones. Take turns shooting.',
+    3 => 'Each player has their own colour: red, yellow and blue. Take turns shooting.',
+    _ => 'Each player has their own colour: red, yellow, blue and purple. Take turns shooting.',
   };
   return 'Press the white cue ball, drag away from where you want to '
       'shoot, and release. The further you drag, the harder the shot.\n\n'
-      '$colorText Take turns shooting. Everyone can aim at the same time '
-      'on a shared screen.\n\nThe table walls keep every ball in play; '
-      'friction brings them to a stop on their own.';
+      '$colorText';
 }
 
 String _golfInstructions(int playerCount) {
