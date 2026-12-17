@@ -1,13 +1,41 @@
+import 'dart:math';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'game_hub_screen.dart';
 import 'settings_screen.dart';
 
 /// Entry screen: choose how many players share this device, or open settings.
-class MainMenuScreen extends StatelessWidget {
+class MainMenuScreen extends StatefulWidget {
   const MainMenuScreen({super.key});
 
-  static const _assetPath = 'assets/images/menu_background.png';
+  @override
+  State<MainMenuScreen> createState() => _MainMenuScreenState();
+}
+
+class _MainMenuScreenState extends State<MainMenuScreen> {
+  /// Any asset matching this prefix + .png is a menu background candidate.
+  static const _backgroundPrefix = 'assets/images/menu_background_';
+
+  late final Future<String?> _background = _pickRandomBackground();
+
+  /// Randomly picks one of the assets/images/menu_background_*.png assets.
+  /// The list comes from the asset manifest, so new backgrounds only need
+  /// to be dropped into assets/images/.
+  Future<String?> _pickRandomBackground() async {
+    try {
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      final candidates = manifest
+          .listAssets()
+          .where((a) => a.startsWith(_backgroundPrefix) && a.endsWith('.png'))
+          .toList();
+      if (candidates.isEmpty) return null;
+      return candidates[Random().nextInt(candidates.length)];
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -16,23 +44,19 @@ class MainMenuScreen extends StatelessWidget {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Dummy background. errorBuilder keeps the app usable while
-          // assets/images/menu_background.png is not yet in place.
-          Image.asset(
-            _assetPath,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    const Color(0xFF0D4760),
-                    const Color(0xFF081226),
-                  ],
-                ),
-              ),
-            ),
+          // Random menu background. Falls back to the gradient while the
+          // list loads, when it is empty, or when the asset is unreadable.
+          FutureBuilder<String?>(
+            future: _background,
+            builder: (context, snapshot) {
+              final asset = snapshot.data;
+              if (asset == null) return const _FallbackBackground();
+              return Image.asset(
+                asset,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const _FallbackBackground(),
+              );
+            },
           ),
           SafeArea(
             child: Center(
@@ -97,6 +121,27 @@ class MainMenuScreen extends StatelessWidget {
   void _openSettings(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+    );
+  }
+}
+
+/// Gradient background used while no menu background asset is available.
+class _FallbackBackground extends StatelessWidget {
+  const _FallbackBackground();
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            const Color(0xFF0D4760),
+            const Color(0xFF081226),
+          ],
+        ),
+      ),
     );
   }
 }
