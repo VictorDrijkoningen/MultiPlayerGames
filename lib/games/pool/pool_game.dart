@@ -15,18 +15,22 @@ abstract final class PoolPalette {
   static const pocket = Color(0xFF15151A); // holes
   static const marker = Color(0xFFF5F5F0); // diamonds, lines, spots
   static const cue = Color(0xFFF5F5F0); // cue ball
-  static const red = Color(0xFFD93A3A); // reds
-  static const yellow = Color(0xFFF2C94C); // yellows
+  static const red = Color(0xFFD93A3A); // player 1
+  static const yellow = Color(0xFFF2C94C); // player 2
+  static const blue = Color(0xFF3A6FD8); // player 3
+  static const purple = Color(0xFF9B59D0); // player 4
   static const eight = Color(0xFF26262B); // black
 }
 
-enum BallType { cue, red, yellow, eight }
+enum BallType { cue, red, yellow, blue, purple, eight }
 
 extension BallTypeColor on BallType {
   Color get color => switch (this) {
         BallType.cue => PoolPalette.cue,
         BallType.red => PoolPalette.red,
         BallType.yellow => PoolPalette.yellow,
+        BallType.blue => PoolPalette.blue,
+        BallType.purple => PoolPalette.purple,
         BallType.eight => PoolPalette.eight,
       };
 }
@@ -169,6 +173,9 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
     camera.viewfinder.anchor = Anchor.topLeft;
   }
 
+  @override
+  Color backgroundColor() => PoolPalette.background; // letterbox bars match the page
+
   final int playerCount;
 
   // --- table geometry (world units; the fixed viewport is 1280x720) ---
@@ -222,7 +229,13 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
     rack();
   }
 
-  /// Removes all balls and lays a fresh rack.
+  /// Removes all balls and lays a fresh rack for [playerCount] players.
+  ///
+  /// Each player gets one ball color, in equal amounts:
+  ///  - 1-2 players: 7 red + 7 yellow + the black 8-ball (15 balls)
+  ///  - 3 players:   5 red + 5 yellow + 5 blue (15 balls; 14 colored balls
+  ///    would not split evenly three ways, so the 8-ball is left out)
+  ///  - 4 players:   4 of each color + the 8-ball (17 balls, two extras)
   void rack() {
     for (final ball in balls) {
       if (ball.isMounted) ball.removeFromParent();
@@ -232,22 +245,45 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
 
     cueBall = _spawn(BallType.cue, headSpot);
 
-    // Alternate reds and yellows, 8-ball in the middle of the third row.
-    var i = 0;
+    final colorCount = playerCount <= 2 ? 2 : playerCount;
+    final colors = switch (colorCount) {
+      2 => [BallType.red, BallType.yellow],
+      3 => [BallType.red, BallType.yellow, BallType.blue],
+      _ => [
+          BallType.red,
+          BallType.yellow,
+          BallType.blue,
+          BallType.purple,
+        ],
+    };
+    final perColor = switch (colorCount) {
+      2 => 7,
+      3 => 5,
+      _ => 4,
+    };
+
+    // Round-robin so neighboring balls in the rack have different colors.
+    final order = <BallType>[
+      for (var i = 0; i < perColor; i++) ...colors,
+    ];
+    if (colorCount != 3) order.insert(4, BallType.eight); // 3rd row centre
+
+    // Triangle rows growing from the foot spot; the last row is centered
+    // if the ball count is not a triangular number (4 players: 17 balls).
     const gap = ballRadius * 2 + 0.5;
     final rowDx = math.sqrt(3) / 2 * gap;
-    for (var row = 0; row < 5; row++) {
-      for (var k = 0; k <= row; k++) {
-        final type = i == 4
-            ? BallType.eight
-            : (i.isEven ? BallType.red : BallType.yellow);
+    var i = 0;
+    var row = 0;
+    while (i < order.length) {
+      final rowSize = math.min(row + 1, order.length - i);
+      for (var k = 0; k < rowSize; k++) {
         final center = Vector2(
           footSpot.x + row * rowDx,
-          footSpot.y + (k - row / 2) * gap,
+          footSpot.y + (k - (rowSize - 1) / 2) * gap,
         );
-        _spawn(type, center);
-        i++;
+        _spawn(order[i++], center);
       }
+      row++;
     }
   }
 
@@ -376,15 +412,22 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
 
   // --- input: press the cue ball, drag away, release to shoot opposite ---
 
-  Vector2 _toWorld(DragStartInfo info) => camera.globalToLocal(info.eventPosition.global);
-  Vector2 _toWorldUpdate(DragUpdateInfo info) =>
-      camera.globalToLocal(info.eventPosition.global);
+  /// Pointer currently aiming, if any. One shot at a time; events from
+  /// other pointers are ignored so two fingers (or jittery clicks) can't
+  /// corrupt the drag vector.
+  int? _aimingPointerId;
+
+  Vector2 _toWorld(Vector2 widgetPosition) =>
+      camera.globalToLocal(widgetPosition);
 
   @override
   void onDragStart(int pointerId, DragStartInfo info) {
-    if (!canShoot || cueBall == null || !cueBall!.isMounted) return;
-    final p = _toWorld(info);
+    if (_aimingPointerId != null || !canShoot) return;
+    if (cueBall == null || !cueBall!.isMounted) return;
+
+    final p = _toWorld(info.eventPosition.widget);
     if ((p - cueBall!.center).length <= ballRadius * 3) {
+      _aimingPointerId = pointerId;
       aiming = true;
       dragStart = p;
       dragCurrent = p;
@@ -393,12 +436,14 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
 
   @override
   void onDragUpdate(int pointerId, DragUpdateInfo info) {
-    if (aiming) dragCurrent = _toWorldUpdate(info);
+    if (pointerId != _aimingPointerId) return;
+    dragCurrent = _toWorld(info.eventPosition.widget);
   }
 
   @override
   void onDragEnd(int pointerId, DragEndInfo info) {
-    if (!aiming) return;
+    if (pointerId != _aimingPointerId) return;
+    _aimingPointerId = null;
     aiming = false;
 
     final cue = cueBall;
@@ -413,6 +458,8 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
 
   @override
   void onDragCancel(int pointerId) {
+    if (pointerId != _aimingPointerId) return;
+    _aimingPointerId = null;
     aiming = false;
   }
 }

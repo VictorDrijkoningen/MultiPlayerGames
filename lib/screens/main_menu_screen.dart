@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'pool_screen.dart';
+import 'game_hub_screen.dart';
 import 'settings_screen.dart';
 
 /// Entry screen: choose how many players share this device, or open settings.
@@ -89,7 +89,7 @@ class MainMenuScreen extends StatelessWidget {
   void _startGame(BuildContext context, int playerCount) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => PoolScreen(playerCount: playerCount),
+        builder: (_) => GameHubScreen(playerCount: playerCount),
       ),
     );
   }
