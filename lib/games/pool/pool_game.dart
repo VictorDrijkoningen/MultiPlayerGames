@@ -6,8 +6,11 @@ import 'package:flame/events.dart';
 import 'package:flame/extensions.dart';
 import 'package:flame/game.dart';
 
+import '../../player_colors.dart';
+
 /// The complete color palette of the pool table. Deliberately small and flat:
 /// no gradients, no shading — every surface is a single solid fill.
+/// Player ball colors come from [PlayerColors], shared across all games.
 abstract final class PoolPalette {
   static const background = Color(0xFF101820); // page behind the table
   static const felt = Color(0xFF2E9E5B); // cloth
@@ -15,10 +18,6 @@ abstract final class PoolPalette {
   static const pocket = Color(0xFF15151A); // holes
   static const marker = Color(0xFFF5F5F0); // diamonds, lines, spots
   static const cue = Color(0xFFF5F5F0); // cue ball
-  static const red = Color(0xFFD93A3A); // player 1
-  static const yellow = Color(0xFFF2C94C); // player 2
-  static const blue = Color(0xFF3A6FD8); // player 3
-  static const purple = Color(0xFF9B59D0); // player 4
   static const eight = Color(0xFF26262B); // black
 }
 
@@ -27,10 +26,10 @@ enum BallType { cue, red, yellow, blue, purple, eight }
 extension BallTypeColor on BallType {
   Color get color => switch (this) {
         BallType.cue => PoolPalette.cue,
-        BallType.red => PoolPalette.red,
-        BallType.yellow => PoolPalette.yellow,
-        BallType.blue => PoolPalette.blue,
-        BallType.purple => PoolPalette.purple,
+        BallType.red => PlayerColors.red,
+        BallType.yellow => PlayerColors.yellow,
+        BallType.blue => PlayerColors.blue,
+        BallType.purple => PlayerColors.purple,
         BallType.eight => PoolPalette.eight,
       };
 }
