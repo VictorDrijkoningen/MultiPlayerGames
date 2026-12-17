@@ -51,7 +51,18 @@ class _PoolScreenState extends State<PoolScreen> {
       ),
       body: ColoredBox(
         color: PoolPalette.background,
-        child: GameWidget(game: _game),
+        // When the available space is taller than wide (desktop window or
+        // an unlocked tablet), rotate the landscape table to fill it.
+        // Pointer events are transformed by the rotation, so dragging
+        // keeps working.
+        child: OrientationBuilder(
+          builder: (context, orientation) {
+            final table = GameWidget(game: _game);
+            return orientation == Orientation.portrait
+                ? RotatedBox(quarterTurns: 1, child: table)
+                : table;
+          },
+        ),
       ),
     );
   }

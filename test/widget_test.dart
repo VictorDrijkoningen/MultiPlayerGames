@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:multiplayer_games/games/game_registry.dart';
 import 'package:multiplayer_games/games/golf/golf_game.dart';
 import 'package:multiplayer_games/games/pool/pool_game.dart';
 import 'package:multiplayer_games/player_colors.dart';
@@ -126,8 +127,29 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 100));
 
+    // The game hub leads to the instructions screen first...
+    expect(find.text('Play'), findsOneWidget);
+    expect(find.byType(PoolScreen), findsNothing);
+
+    // ...and its button starts the game directly.
+    await tester.tap(find.text('Play'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 100));
+
     expect(find.byType(PoolScreen), findsOneWidget);
     expect(find.text('Pool · 2 players'), findsOneWidget);
+  });
+
+  test('instructions text changes with the selected player count', () {
+    final pool = gameRegistry.firstWhere((g) => g.id == 'pool');
+    expect(pool.instructions(1), isNot(pool.instructions(2)));
+    expect(pool.instructions(3), isNot(pool.instructions(4)));
+    expect(pool.instructions(2), contains('red'));
+    expect(pool.instructions(4), contains('purple'));
+
+    final golf = gameRegistry.firstWhere((g) => g.id == 'golf');
+    expect(golf.instructions(2), isNot(golf.instructions(4)));
+    expect(golf.instructions(4), contains('purple'));
   });
 
   testWidgets('pointer-to-world mapping accounts for letterboxing', (tester) async {
@@ -182,6 +204,29 @@ void main() {
         );
       }
     }
+  });
+
+  testWidgets('pool table rotates to fill portrait screens', (tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // GameWidget is generic (GameWidget<PoolGame>), so match by predicate.
+    final gameWidget = find.byWidgetPredicate((w) => w is GameWidget);
+    Widget host() =>
+        MaterialApp(home: const PoolScreen(playerCount: 2));
+
+    // Portrait window: the game area must sit inside a RotatedBox.
+    tester.view.physicalSize = const Size(600, 800);
+    await tester.pumpWidget(host());
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(RotatedBox), findsOneWidget);
+    expect(gameWidget, findsOneWidget);
+
+    // Landscape window: no rotation.
+    tester.view.physicalSize = const Size(800, 600);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(RotatedBox), findsNothing);
+    expect(gameWidget, findsOneWidget);
   });
 
   test('rack matches the player count: colors, counts, 8-ball', () {

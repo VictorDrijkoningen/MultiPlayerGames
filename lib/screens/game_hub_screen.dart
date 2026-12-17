@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../games/game_registry.dart';
+import 'game_instructions_screen.dart';
 
 /// Lists the games that support the number of players chosen on the
 /// main menu. Games appear as near-square tiles in a wrapping grid, so
@@ -74,7 +75,10 @@ class _GameCard extends StatelessWidget {
       child: InkWell(
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
-            builder: (_) => game.builder(context, playerCount),
+            builder: (_) => GameInstructionsScreen(
+              game: game,
+              playerCount: playerCount,
+            ),
           ),
         ),
         child: Padding(
