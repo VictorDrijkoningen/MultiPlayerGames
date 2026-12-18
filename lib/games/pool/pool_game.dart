@@ -235,6 +235,7 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
   /// this to show the current player's color indicator.
   final ValueNotifier<int> turnPlayer = ValueNotifier(1);
   bool _wasMoving = false;
+  bool _cueBallPotted = false;
   int _pottedThisShot = 0;
 
   bool aiming = false;
@@ -273,6 +274,7 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
     }
     balls.clear();
     _rerackTimer = -1;
+    _cueBallPotted = false;
     turnPlayer.value = 1;
     _wasMoving = false;
 
@@ -355,6 +357,12 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
       }
     }
 
+    // Respot the cue ball only once the table has come to rest again.
+    if (_cueBallPotted && !anyMoving) {
+      _cueBallPotted = false;
+      _respotCue(cueBall!);
+    }
+
     if (_allObjectBallsPotted) {
       _rerackTimer = 1.2; // brief pause, then a fresh rack
     }
@@ -409,7 +417,11 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
   void _pot(Ball ball) {
     ball.velocity = Vector2.zero();
     if (ball.type == BallType.cue) {
-      _respotCue(ball);
+      // Take the cue ball off the table; it comes back once everything
+      // has stopped (see update).
+      ball.potted = true;
+      ball.removeFromParent();
+      _cueBallPotted = true;
     } else {
       ball.potted = true;
       ball.removeFromParent();
@@ -423,6 +435,12 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
       spot = Vector2(spot.x - ballRadius * 1.5, spot.y);
     }
     cue.center = spot;
+    cue.potted = false;
+    cue.velocity = Vector2.zero();
+    // Re-add if the ball is not an active child of the world. When the
+    // respot happens in the same frame as the pot, the removal is only
+    // queued (isMounted is still true); adding again cancels it.
+    if (!cue.isMounted || cue.isRemoving) world.add(cue);
   }
 
   bool _overlapsAnyBall(Vector2 center) {
