@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw
 import math
 import random
 
-WIDTH, HEIGHT = 2048, 1536
+WIDTH, HEIGHT = 2048, 2048
 SEED = 7
 
 # Exact palette values from the game code (lib/player_colors.dart, palettes).
