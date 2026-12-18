@@ -137,7 +137,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.byType(PoolScreen), findsOneWidget);
-    expect(find.text('Pool · 2 players'), findsOneWidget);
   });
 
   test('instructions text changes with the selected player count', () {
@@ -272,6 +271,87 @@ void main() {
         );
       }
     }
+  });
+
+  /// Keeps only the cue ball plus one parked object ball, so a test shot
+  /// can roll out without potting everything (which triggers a rerack).
+  void isolateCue(PoolGame game) {
+    final cue = game.cueBall!;
+    game.balls.removeWhere((b) => b != cue);
+    // Two parked object balls, both far off the cue's test path, so test
+    // shots never pot the last ball (which would trigger a rerack).
+    final parked = [
+      (BallType.red, Vector2(1100, 600)),
+      (BallType.yellow, Vector2(200, 600)),
+    ];
+    for (final (type, center) in parked) {
+      final ball = Ball(type: type, center: center, radius: PoolGame.ballRadius);
+      game.balls.add(ball);
+      game.world.add(ball);
+    }
+  }
+
+  test('pool turn passes to the next player once the balls stop', () {
+    final game = PoolGame(playerCount: 3);
+    game.rack();
+    isolateCue(game);
+
+    expect(game.turnPlayer.value, 1);
+
+    // A shot: cue rolls, then friction stops it — the turn advances.
+    game.cueBall!.velocity = Vector2(300, 0);
+    for (var i = 0; i < 15 * 60; i++) {
+      game.update(1 / 60);
+      if (game.turnPlayer.value != 1) break;
+    }
+    expect(game.turnPlayer.value, 2);
+
+    // ...and keeps rotating, wrapping back to player 1.
+    game.cueBall!.velocity = Vector2(300, 0);
+    for (var i = 0; i < 15 * 60; i++) {
+      game.update(1 / 60);
+      if (game.turnPlayer.value != 2) break;
+    }
+    expect(game.turnPlayer.value, 3);
+
+    game.cueBall!.velocity = Vector2(300, 0);
+    for (var i = 0; i < 15 * 60; i++) {
+      game.update(1 / 60);
+      if (game.turnPlayer.value != 3) break;
+    }
+    expect(game.turnPlayer.value, 1);
+
+    // A fresh rack resets the turn.
+    game.rack();
+    expect(game.turnPlayer.value, 1);
+  });
+
+  test('sinking a ball keeps the turn; a dry shot passes it', () {
+    final game = PoolGame(playerCount: 2);
+    game.rack();
+    isolateCue(game);
+
+    // Sink the red ball straight into the bottom-right pocket.
+    final red = game.balls.firstWhere((b) => b.type == BallType.red);
+    red.center = Vector2(1100, 600);
+    red.velocity = Vector2(90, 50).normalized() * 400;
+    for (var i = 0; i < 15 * 60; i++) {
+      game.update(1 / 60);
+      if (red.potted) break;
+    }
+    expect(red.potted, isTrue);
+    for (var i = 0; i < 60; i++) {
+      game.update(1 / 60); // let the shot fully settle
+    }
+    expect(game.turnPlayer.value, 1); // sink = shoot again
+
+    // A dry shot passes the turn.
+    game.cueBall!.velocity = Vector2(300, 0);
+    for (var i = 0; i < 15 * 60; i++) {
+      game.update(1 / 60);
+      if (game.turnPlayer.value != 1) break;
+    }
+    expect(game.turnPlayer.value, 2);
   });
 
   test('head-on ball collision transfers velocity along the normal', () {

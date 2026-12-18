@@ -39,29 +39,79 @@ class _PoolScreenState extends State<PoolScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Pool · ${widget.playerCount} player${widget.playerCount == 1 ? '' : 's'}'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.replay_outlined),
-            tooltip: 'New rack',
-            onPressed: _game.rack,
-          ),
-        ],
-      ),
+      // No top bar: the game fills the whole screen. The actions from the
+      // old app bar float over the table in the top corners instead. The
+      // game itself paints the background in the current player's color.
       body: ColoredBox(
         color: PoolPalette.background,
-        // When the available space is taller than wide (desktop window or
-        // an unlocked tablet), rotate the landscape table to fill it.
-        // Pointer events are transformed by the rotation, so dragging
-        // keeps working.
-        child: OrientationBuilder(
-          builder: (context, orientation) {
-            final table = GameWidget(game: _game);
-            return orientation == Orientation.portrait
-                ? RotatedBox(quarterTurns: 1, child: table)
-                : table;
-          },
+        child: Stack(
+          children: [
+            // When the available space is taller than wide (desktop window
+            // or an unlocked tablet), rotate the landscape table to fill
+            // it. Pointer events are transformed by the rotation, so
+            // dragging keeps working.
+            Positioned.fill(
+              child: OrientationBuilder(
+                builder: (context, orientation) {
+                  final table = GameWidget(game: _game);
+                  return orientation == Orientation.portrait
+                      ? RotatedBox(quarterTurns: 1, child: table)
+                      : table;
+                },
+              ),
+            ),
+            // Floating controls stay upright in screen space, even when
+            // the table is rotated for portrait screens.
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: _FloatingIconButton(
+                  icon: Icons.arrow_back,
+                  tooltip: 'Back',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+              ),
+            ),
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topRight,
+                child: _FloatingIconButton(
+                  icon: Icons.replay_outlined,
+                  tooltip: 'New rack',
+                  onPressed: _game.rack,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Small circular button that floats over the game surface.
+class _FloatingIconButton extends StatelessWidget {
+  const _FloatingIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Material(
+        color: Colors.black.withValues(alpha: 0.35),
+        shape: const CircleBorder(),
+        child: IconButton(
+          icon: Icon(icon, color: Colors.white),
+          tooltip: tooltip,
+          onPressed: onPressed,
         ),
       ),
     );

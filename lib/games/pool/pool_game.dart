@@ -5,6 +5,7 @@ import 'package:flame/components.dart';
 import 'package:flame/events.dart';
 import 'package:flame/extensions.dart';
 import 'package:flame/game.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../player_colors.dart';
 
@@ -108,6 +109,25 @@ class TableComponent extends PositionComponent {
   static const double _railThickness = PoolGame.railThickness;
 }
 
+/// Fills the whole viewport with the current player's color, behind the
+/// table. Repaints itself every frame so turn changes are visible.
+class _TurnBackground extends RectangleComponent {
+  _TurnBackground(this.game)
+      : super(
+          position: Vector2.zero(),
+          size: Vector2(PoolGame.viewportWidth, PoolGame.viewportHeight),
+          priority: -100,
+        );
+
+  final PoolGame game;
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    paint.color = PlayerColors.of(game.turnPlayer.value);
+  }
+}
+
 /// Renders aiming feedback: the pull-back line and the projected shot line.
 class AimOverlay extends Component {
   AimOverlay(this.game);
@@ -173,11 +193,13 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
   }
 
   @override
-  Color backgroundColor() => PoolPalette.background; // letterbox bars match the page
+  Color backgroundColor() => PoolPalette.background;
 
   final int playerCount;
 
   // --- table geometry (world units; the fixed viewport is 1280x720) ---
+  static const double viewportWidth = 1280;
+  static const double viewportHeight = 720;
   static const double railThickness = 40;
   static const double ballRadius = 14;
   static const double pocketRadius = 30;
@@ -209,6 +231,12 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
   final List<Ball> balls = [];
   Ball? cueBall;
 
+  /// The player whose turn it is (1-based). The Flutter overlay listens to
+  /// this to show the current player's color indicator.
+  final ValueNotifier<int> turnPlayer = ValueNotifier(1);
+  bool _wasMoving = false;
+  int _pottedThisShot = 0;
+
   bool aiming = false;
   Vector2? dragStart;
   Vector2? dragCurrent;
@@ -223,6 +251,10 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
 
   @override
   Future<void> onLoad() async {
+    // The area around the table shows the current player's color. A real
+    // component is needed here because backgroundColor() is latched by
+    // Flame instead of being re-queried every frame.
+    world.add(_TurnBackground(this));
     world.add(TableComponent(feltRect: feltRect, pockets: pockets));
     world.add(AimOverlay(this)..priority = 100);
     rack();
@@ -241,6 +273,8 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
     }
     balls.clear();
     _rerackTimer = -1;
+    turnPlayer.value = 1;
+    _wasMoving = false;
 
     cueBall = _spawn(BallType.cue, headSpot);
 
@@ -307,6 +341,20 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
       _step(h);
     }
 
+    // Turn tracking: once a shot has set the balls moving, the turn passes
+    // to the next player when everything has come to rest again — unless
+    // the shooter sank a ball, in which case they shoot again.
+    final anyMoving = balls.any((b) => !b.potted && !b.velocity.isZero());
+    if (anyMoving) {
+      if (!_wasMoving) _pottedThisShot = 0; // a new shot is starting
+      _wasMoving = true;
+    } else if (_wasMoving) {
+      _wasMoving = false;
+      if (_pottedThisShot == 0) {
+        turnPlayer.value = turnPlayer.value % playerCount + 1;
+      }
+    }
+
     if (_allObjectBallsPotted) {
       _rerackTimer = 1.2; // brief pause, then a fresh rack
     }
@@ -365,6 +413,7 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
     } else {
       ball.potted = true;
       ball.removeFromParent();
+      _pottedThisShot++; // sinking a ball earns another shot
     }
   }
 
