@@ -14,7 +14,8 @@ abstract final class GolfPalette {
   static const background = Color(0xFF101820); // page behind the course
   static const field = Color(0xFF58A15C); // green
   static const wall = Color(0xFF24512F); // boundary
-  static const sand = Color(0xFFD9C27A); // obstacles
+  static const obstacle = Color(0xFF3C3C44); // solid dark grey blocks
+  static const sand = Color(0xFFD9C27A); // sand traps: slow zones
   static const hole = Color(0xFF15151A); // cup
   static const marker = Color(0xFFF5F5F0); // flag, tee ring, aim lines
 }
@@ -38,6 +39,10 @@ class GolfBall extends CircleComponent {
   final int player;
   Vector2 velocity = Vector2.zero();
   bool sunk = false;
+
+  /// Whether the ball was over the cup in the previous substep, so the
+  /// capture test only fires once per approach (see [_checkHole]).
+  bool overHole = false;
 }
 
 /// A single drag gesture: one pointer steering one ball, pull-back style.
@@ -46,6 +51,61 @@ class _BallDrag {
   final GolfBall ball;
   Vector2 start;
   late Vector2 current;
+}
+
+/// A solid rock: a closed polygon of 5-8 vertices, star-shaped around its
+/// center (vertices ordered by angle) so it never self-intersects.
+class Obstacle {
+  Obstacle(this.vertices) : bounds = _boundsOf(vertices);
+
+  final List<Vector2> vertices;
+
+  /// Axis-aligned bounding box, for broad-phase checks.
+  final Rect bounds;
+
+  static Rect _boundsOf(List<Vector2> vertices) {
+    final xs = vertices.map((v) => v.x);
+    final ys = vertices.map((v) => v.y);
+    return Rect.fromLTRB(
+      xs.reduce(math.min),
+      ys.reduce(math.min),
+      xs.reduce(math.max),
+      ys.reduce(math.max),
+    );
+  }
+
+  /// Closest point on the polygon's boundary to [p].
+  static Vector2 closestPointOn(List<Vector2> vertices, Vector2 p) {
+    var best = vertices[0];
+    var bestDist = double.infinity;
+    for (var i = 0; i < vertices.length; i++) {
+      final a = vertices[i];
+      final b = vertices[(i + 1) % vertices.length];
+      final edge = b - a;
+      final t = ((p - a).dot(edge) / edge.length2).clamp(0.0, 1.0).toDouble();
+      final candidate = a + edge * t;
+      final d = (candidate - p).length2;
+      if (d < bestDist) {
+        bestDist = d;
+        best = candidate;
+      }
+    }
+    return best;
+  }
+
+  /// Ray-casting point-in-polygon test (works for non-convex shapes).
+  static bool containsPoint(List<Vector2> vertices, Vector2 p) {
+    var inside = false;
+    for (var i = 0, j = vertices.length - 1; i < vertices.length; j = i++) {
+      final a = vertices[i];
+      final b = vertices[j];
+      if ((a.y > p.y) != (b.y > p.y) &&
+          p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  }
 }
 
 /// 2D golf for 2-4 players on one shared device, same mechanics as pool:
@@ -77,6 +137,7 @@ class GolfGame extends FlameGame with MultiTouchDragDetector {
 
   // --- physics tuning ---
   static const double _friction = 0.9; // grass is slower than pool cloth
+  static const double _sandFriction = 3.5; // sand kills most of the speed
   static const double _stopSpeed = 6;
   static const double _wallRestitution = 0.75;
   static const double _ballRestitution = 0.9;
@@ -90,7 +151,10 @@ class GolfGame extends FlameGame with MultiTouchDragDetector {
 
   late Vector2 tee;
   late Vector2 hole;
-  List<Rect> obstacles = [];
+  List<Obstacle> obstacles = [];
+
+  /// Slow zones: balls inside them decay much faster than on grass.
+  List<Rect> sandTraps = [];
 
   final List<GolfBall> balls = [];
   final Map<int, _BallDrag> _drags = {};
@@ -148,8 +212,8 @@ class GolfGame extends FlameGame with MultiTouchDragDetector {
     if (played && last.velocity.isZero()) _spawnNext();
   }
 
-  /// Random tee and hole, far apart, plus sand obstacles that never block
-  /// the tee or the hole.
+  /// Random tee and hole, far apart, plus solid rock obstacles and sand
+  /// traps that never block the tee or the hole.
   void _generateCourse() {
     const margin = 90.0;
     final inset = fieldRect.deflate(margin);
@@ -161,27 +225,47 @@ class GolfGame extends FlameGame with MultiTouchDragDetector {
     } while ((tee - hole).length < minDistance);
 
     obstacles = [];
-    final wanted = 3 + _random.nextInt(4);
+    final wanted = 2 + _random.nextInt(3); // 2-4 rocks
     for (var attempt = 0; attempt < 100 && obstacles.length < wanted; attempt++) {
-      final w = 60.0 + _random.nextDouble() * 160;
-      final h = 40.0 + _random.nextDouble() * 100;
+      final obstacle = _randomObstacle(inset);
+      final clearOfTee = !obstacle.bounds
+          .inflate(ballRadius * 6)
+          .contains(tee.toOffset());
+      final clearOfHole = !obstacle.bounds
+          .inflate(holeRadius + ballRadius * 6)
+          .contains(hole.toOffset());
+      final clearOfOthers = obstacles.every(
+        (o) => !o.bounds.inflate(40).overlaps(obstacle.bounds),
+      );
+      if (clearOfTee && clearOfHole && clearOfOthers) {
+        obstacles.add(obstacle);
+      }
+    }
+
+    // Sand traps: pass-through zones (no collision), kept clear of the
+    // tee, the hole and the solid obstacles.
+    sandTraps = [];
+    final wantedSand = 2 + _random.nextInt(3);
+    for (var attempt = 0; attempt < 100 && sandTraps.length < wantedSand; attempt++) {
+      final w = 80.0 + _random.nextDouble() * 180;
+      final h = 60.0 + _random.nextDouble() * 120;
       final rect = Rect.fromLTWH(
         inset.left + _random.nextDouble() * (inset.width - w),
         inset.top + _random.nextDouble() * (inset.height - h),
         w,
         h,
       );
-      final clearOfTee = !rect
-          .inflate(ballRadius * 6)
-          .contains(tee.toOffset());
-      final clearOfHole = !rect
-          .inflate(holeRadius + ballRadius * 6)
-          .contains(hole.toOffset());
-      final clearOfOthers = obstacles.every(
-        (o) => !o.inflate(40).overlaps(rect),
+      final clearOfTee = !rect.inflate(ballRadius * 4).contains(tee.toOffset());
+      final clearOfHole =
+          !rect.inflate(holeRadius + ballRadius * 4).contains(hole.toOffset());
+      final clearOfObstacles = obstacles.every(
+        (o) => !o.bounds.inflate(20).overlaps(rect),
       );
-      if (clearOfTee && clearOfHole && clearOfOthers) {
-        obstacles.add(rect);
+      final clearOfOthers = sandTraps.every(
+        (o) => !o.inflate(30).overlaps(rect),
+      );
+      if (clearOfTee && clearOfHole && clearOfObstacles && clearOfOthers) {
+        sandTraps.add(rect);
       }
     }
   }
@@ -190,6 +274,34 @@ class GolfGame extends FlameGame with MultiTouchDragDetector {
         rect.left + _random.nextDouble() * rect.width,
         rect.top + _random.nextDouble() * rect.height,
       );
+
+  /// A rock-like polygon: 5-8 vertices spaced around a jittered ellipse.
+  /// Angles stay in order and radii vary, so the shape is star-shaped
+  /// around its center and never self-intersects.
+  Obstacle _randomObstacle(Rect area) {
+    final sides = 5 + _random.nextInt(4); // 5-8 sides
+    final rx = 45.0 + _random.nextDouble() * 75;
+    final ry = 40.0 + _random.nextDouble() * 60;
+    final center = Vector2(
+      area.left + rx + _random.nextDouble() * (area.width - 2 * rx),
+      area.top + ry + _random.nextDouble() * (area.height - 2 * ry),
+    );
+    final step = 2 * math.pi / sides;
+    final vertices = [
+      for (var i = 0; i < sides; i++)
+        center +
+            Vector2(
+              math.cos(i * step + _jitter(step)) * rx * _radiusScale(),
+              math.sin(i * step + _jitter(step)) * ry * _radiusScale(),
+            ),
+    ];
+    return Obstacle(vertices);
+  }
+
+  /// Half a step of angle jitter, so vertex order is preserved.
+  double _jitter(double step) => (_random.nextDouble() - 0.5) * step * 0.6;
+
+  double _radiusScale() => 0.7 + _random.nextDouble() * 0.55;
 
   @override
   void update(double dt) {
@@ -220,12 +332,19 @@ class GolfGame extends FlameGame with MultiTouchDragDetector {
       _collideObstacles(ball);
       _checkHole(ball);
 
-      ball.velocity *= math.exp(-_friction * h);
+      final friction =
+          _inSand(ball.center) ? _sandFriction : _friction;
+      ball.velocity *= math.exp(-friction * h);
       if (ball.velocity.length < _stopSpeed) {
         ball.velocity = Vector2.zero();
       }
     }
     _resolveBallCollisions();
+  }
+
+  bool _inSand(Vector2 center) {
+    final offset = center.toOffset();
+    return sandTraps.any((rect) => rect.contains(offset));
   }
 
   void _bounceOffWalls(GolfBall ball) {
@@ -250,43 +369,41 @@ class GolfGame extends FlameGame with MultiTouchDragDetector {
     }
   }
 
-  /// Circle-vs-axis-aligned-rectangle: push out along the contact normal
-  /// and reflect the velocity component into the obstacle.
+  /// Circle-vs-polygon: push the ball out through the closest edge and
+  /// reflect the velocity along the contact normal.
   void _collideObstacles(GolfBall ball) {
-    for (final rect in obstacles) {
-      if (!rect.inflate(ballRadius).contains(ball.center.toOffset())) continue;
+    for (final obstacle in obstacles) {
+      if (!obstacle.bounds
+          .inflate(ballRadius)
+          .contains(ball.center.toOffset())) {
+        continue;
+      }
 
-      // Closest point on the (un-inflated) rect to the ball center.
-      final closestX =
-          ball.center.x.clamp(rect.left, rect.right).toDouble();
-      final closestY =
-          ball.center.y.clamp(rect.top, rect.bottom).toDouble();
-      var normal = Vector2(ball.center.x - closestX, ball.center.y - closestY);
-      var distance = normal.length;
+      final closest =
+          Obstacle.closestPointOn(obstacle.vertices, ball.center);
+      final inside = Obstacle.containsPoint(obstacle.vertices, ball.center);
+      final delta = ball.center - closest;
+      final distance = delta.length;
 
+      final Vector2 normal;
       if (distance == 0) {
-        // Center is inside the rect (deep overlap): push out sideways.
-        final toLeft = (ball.center.x - rect.left).abs();
-        final toRight = (rect.right - ball.center.x).abs();
-        final toTop = (ball.center.y - rect.top).abs();
-        final toBottom = (rect.bottom - ball.center.y).abs();
-        if (toLeft <= toRight && toLeft <= toTop && toLeft <= toBottom) {
-          normal = Vector2(-1, 0);
-          ball.center = Vector2(rect.left - ballRadius, ball.center.y);
-        } else if (toRight <= toTop && toRight <= toBottom) {
-          normal = Vector2(1, 0);
-          ball.center = Vector2(rect.right + ballRadius, ball.center.y);
-        } else if (toTop <= toBottom) {
-          normal = Vector2(0, -1);
-          ball.center = Vector2(ball.center.x, rect.top - ballRadius);
-        } else {
-          normal = Vector2(0, 1);
-          ball.center = Vector2(ball.center.x, rect.bottom + ballRadius);
-        }
+        // Center exactly on the boundary: push along the first edge normal.
+        final edge =
+            obstacle.vertices[1] - obstacle.vertices[0];
+        normal = Vector2(edge.y, -edge.x).normalized();
+        ball.center += normal * ballRadius;
+      } else if (inside) {
+        // Travel to the boundary, then out by the ball radius.
+        normal = -delta / distance;
+        ball.center += normal * (distance + ballRadius);
+      } else if (distance < ballRadius) {
+        // The ball's edge overlaps the outline: undo the overlap.
+        normal = delta / distance;
+        ball.center += normal * (ballRadius - distance);
       } else {
-        normal = normal / distance;
-        final push = ballRadius - distance;
-        if (push > 0) ball.center += normal * push;
+        // Inside the padded bounding box but not actually touching the
+        // rock: no contact, so no push and no bounce.
+        continue;
       }
 
       final vn = ball.velocity.dot(normal);
@@ -297,18 +414,21 @@ class GolfGame extends FlameGame with MultiTouchDragDetector {
   }
 
   /// The hole only captures slow balls; fast ones roll over (with a bit
-  /// of rim friction).
+  /// of rim friction). The speed test happens once, when the ball reaches
+  /// the cup — not on every substep — so a fast ball cannot be dragged
+  /// down while it is crossing, no matter how long the crossing takes.
   void _checkHole(GolfBall ball) {
-    final d = (ball.center - hole).length;
-    if (d >= holeRadius) return;
-
-    if (ball.velocity.length < captureSpeed) {
-      ball.sunk = true;
-      ball.velocity = Vector2.zero();
-      ball.removeFromParent();
-    } else {
-      ball.velocity *= 0.85; // clipped the lip of the cup
+    final overHole = (ball.center - hole).length < holeRadius;
+    if (overHole && !ball.overHole) {
+      if (ball.velocity.length < captureSpeed) {
+        ball.sunk = true;
+        ball.velocity = Vector2.zero();
+        ball.removeFromParent();
+      } else {
+        ball.velocity *= 0.85; // clipped the lip of the cup
+      }
     }
+    ball.overHole = overHole;
   }
 
   void _resolveBallCollisions() {
@@ -413,10 +533,19 @@ class _CourseOverlay extends Component {
     );
     canvas.drawRect(field, Paint()..color = GolfPalette.field);
 
-    // Sand obstacles.
+    // Sand traps (slow zones), then the solid dark grey rocks.
     final sandPaint = Paint()..color = GolfPalette.sand;
-    for (final rect in game.obstacles) {
+    for (final rect in game.sandTraps) {
       canvas.drawRect(rect, sandPaint);
+    }
+    final obstaclePaint = Paint()..color = GolfPalette.obstacle;
+    for (final obstacle in game.obstacles) {
+      final path = Path()
+        ..addPolygon(
+          obstacle.vertices.map((v) => v.toOffset()).toList(),
+          true,
+        );
+      canvas.drawPath(path, obstaclePaint);
     }
 
     // Hole. (The flag is drawn by _FlagOverlay, above the balls.)
