@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:multiplayer_games/games/game_registry.dart';
+import 'package:multiplayer_games/games/fish/fish_game.dart';
 import 'package:multiplayer_games/games/golf/golf_game.dart';
 import 'package:multiplayer_games/games/pool/pool_game.dart';
 import 'package:multiplayer_games/player_colors.dart';
@@ -79,6 +80,45 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('sound'), isFalse);
     expect(prefs.getBool('haptics'), isFalse);
+  });
+
+  test('player colors are configurable, persisted, and applied globally',
+      () async {
+    expect(PlayerColors.of(1), PlayerColors.defaults[0]);
+
+    final controller = await _makeController();
+    await controller.setPlayerColor(1, const Color(0xFF123456));
+    await controller.setPlayerColor(4, const Color(0xFFABCDEF));
+
+    expect(controller.playerColor(1), const Color(0xFF123456));
+    expect(controller.playerColor(4), const Color(0xFFABCDEF));
+    // The global palette picks the change up immediately.
+    expect(PlayerColors.of(1), const Color(0xFF123456));
+    expect(PlayerColors.of(4), const Color(0xFFABCDEF));
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('playerColor1'), 0xFF123456);
+    expect(prefs.getInt('playerColor4'), 0xFFABCDEF);
+
+    // Loading applies the stored colors...
+    await _makeController(
+        stored: {'playerColor2': 0xFF654321});
+    expect(PlayerColors.of(2), const Color(0xFF654321));
+    // ...and resets players without stored values to the defaults.
+    expect(PlayerColors.of(1), PlayerColors.defaults[0]);
+  });
+
+  testWidgets('settings screen lists a color row per player', (tester) async {
+    final controller = await _makeController();
+    await tester.pumpWidget(MultiPlayerGamesApp(settings: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Player colors'), findsOneWidget);
+    expect(find.text('Player 1'), findsOneWidget);
+    expect(find.text('Player 4'), findsOneWidget);
   });
 
   testWidgets('game hub filters games by player count', (tester) async {
@@ -506,5 +546,279 @@ void main() {
     game.update(1 / 60);
     expect(fast.sunk, isFalse);
     expect(fast.velocity.length, greaterThan(0));
+  });
+
+  test('fish tap zones map each lane to a player', () {
+    final game = FishGame(playerCount: 3, seed: 1);
+    expect(game.playerForTap(Vector2(100, 300)), 1);
+    expect(game.playerForTap(Vector2(640, 300)), 2);
+    expect(game.playerForTap(Vector2(1200, 300)), 3);
+  });
+
+  test('fish flap starts the round and gives upward velocity', () {
+    final game = FishGame(playerCount: 2, seed: 1);
+    game.newRound();
+
+    expect(game.started.value, isFalse);
+    game.flap(1);
+    expect(game.started.value, isTrue);
+    expect(game.fishes[0].vy, FishGame.flapSpeed);
+    expect(game.fishes[1].vy, 0);
+
+    // Gravity pulls the flapped fish down.
+    game.update(1 / 60);
+    expect(game.fishes[0].vy, greaterThan(FishGame.flapSpeed));
+  });
+
+  test('all fish start in the middle of the screen', () {
+    final game = FishGame(playerCount: 3, seed: 1);
+    game.newRound();
+    for (final f in game.fishes) {
+      expect(f.worldX, 0);
+      expect(game.screenXOf(f.worldX), FishGame.viewportWidth / 2);
+      expect((f.center.y - Fish.startY).abs(), lessThanOrEqualTo(60));
+    }
+  });
+
+  test('seabed and coral hits knock the fish back instead of killing it',
+      () {
+    final game = FishGame(playerCount: 2, seed: 1);
+    game.newRound();
+    game.flap(1);
+
+    // Seabed: bounces up and knocks the fish back, but it stays alive.
+    game.fishes[0].center = Vector2(
+      640,
+      FishGame.floorTop - FishGame.fishRadius - 1,
+    );
+    game.fishes[0].vy = 200;
+    game.update(1 / 60);
+    expect(game.fishes[0].alive, isTrue);
+    expect(game.fishes[0].vy, lessThan(0)); // bounced up
+
+    // Coral: knocked back towards the left edge, still alive.
+    game.fishes[0].invuln = 0;
+    game.corals.add(CoralPair(game.fishes[0].worldX, 200, 100));
+    game.update(1 / 60);
+    expect(game.fishes[0].alive, isTrue);
+    expect(game.fishes[0].knock, lessThan(0));
+    expect(game.roundWinner.value, isNull);
+  });
+
+  test('fish pushed off the left edge loses; round resets after a pause',
+      () {
+    final game = FishGame(playerCount: 2, seed: 1);
+    game.newRound();
+    game.flap(1);
+
+    // Park fish 1 beyond the left edge (fish 2 leads, so the camera
+    // stays put) and let the knockback finish the job.
+    game.fishes[1].worldX = 200;
+    game.fishes[0].worldX = -670;
+    game.fishes[0].knock = -500;
+    for (var i = 0; i < 120 && game.fishes[0].alive; i++) {
+      game.update(1 / 60);
+    }
+    expect(game.fishes[0].alive, isFalse);
+    expect(game.roundWinner.value, 2);
+
+    // After the round-end timer the round resets with fresh fish.
+    for (var i = 0; i < 300 && game.roundWinner.value != null; i++) {
+      game.update(1 / 60);
+    }
+    expect(game.roundWinner.value, isNull);
+    expect(game.started.value, isFalse);
+    expect(game.fishes.length, 2);
+    expect(game.fishes.every((f) => f.alive), isTrue);
+  });
+
+  test('the camera keeps the rightmost fish in the middle of the screen',
+      () {
+    final game = FishGame(playerCount: 3, seed: 1);
+    game.newRound();
+    game.flap(1);
+
+    // Fish 3 takes the lead; the camera glides over to it.
+    game.fishes[2].worldX = 150;
+    for (var i = 0; i < 120; i++) {
+      game.update(1 / 60);
+      game.flap(1);
+      game.flap(2);
+      game.flap(3);
+    }
+    final screenX =
+        game.fishes[2].worldX - game.cameraX + FishGame.viewportWidth / 2;
+    expect(screenX, closeTo(FishGame.viewportWidth / 2, 25));
+  });
+
+  test('a bump makes the fish stumble and lose ground', () {
+    final game = FishGame(playerCount: 2, seed: 1);
+    game.newRound();
+    game.flap(1);
+
+    game.fishes[0].knock = -260;
+    game.fishes[0].stumble = 1.0;
+    final x0 = game.fishes[0].worldX;
+    for (var i = 0; i < 60; i++) {
+      game.update(1 / 60);
+      game.flap(1);
+      game.flap(2);
+    }
+    // The stumbler went backwards while the clean swimmer advanced.
+    expect(game.fishes[0].worldX - x0, lessThan(0));
+    expect(
+      game.fishes[1].worldX,
+      greaterThan(game.fishes[0].worldX),
+    );
+  });
+
+  test('the world slows down while the leader stumbles, others catch up',
+      () {
+    // Both games: fish 1 leads by 200 px and the camera starts on it.
+    final clean = FishGame(playerCount: 2, seed: 1);
+    clean.newRound();
+    clean.flap(1);
+    clean.fishes[0].worldX = 200;
+    clean.cameraX = 200;
+    for (var i = 0; i < 90; i++) {
+      clean.update(1 / 60);
+      clean.flap(1);
+      clean.flap(2);
+    }
+    // Clean leader: the camera tracks the full pace, the pack holds.
+    expect(clean.cameraX, greaterThan(350));
+    expect(
+      clean.fishes[0].worldX - clean.fishes[1].worldX,
+      greaterThan(150),
+    );
+
+    final stumbling = FishGame(playerCount: 2, seed: 1);
+    stumbling.newRound();
+    stumbling.flap(1);
+    stumbling.fishes[0].worldX = 200;
+    stumbling.cameraX = 200;
+    stumbling.fishes[0].stumble = 1.0;
+    for (var i = 0; i < 90; i++) {
+      stumbling.update(1 / 60);
+      stumbling.flap(1);
+      stumbling.flap(2);
+    }
+    // Stumbling leader: the scene nearly stops and the trailer closes
+    // the 200 px gap almost completely.
+    expect(stumbling.cameraX, lessThan(clean.cameraX - 50));
+    expect(
+      stumbling.fishes[0].worldX - stumbling.fishes[1].worldX,
+      lessThan(100),
+    );
+  });
+
+  test('fish trailing the leader get a small rubber-band boost', () {
+    final game = FishGame(playerCount: 3, seed: 1);
+    game.newRound();
+    game.flap(1);
+
+    // Fish 1 is the leader (rightmost; ties go to the first in order).
+    game.fishes[1].worldX = -200;
+    final leader = game.fishes[0];
+    expect(
+      game.swimSpeedFor(game.fishes[1], leader),
+      FishGame.swimSpeed * (1 + FishGame.catchUpFactor),
+    );
+    // Level with the leader: plain speed. Stumbling: no swimming at all.
+    expect(game.swimSpeedFor(game.fishes[2], leader), FishGame.swimSpeed);
+    game.fishes[1].stumble = 1.0;
+    expect(game.swimSpeedFor(game.fishes[1], leader), 0);
+  });
+
+  test('coral passes score for the players they passed', () {
+    final game = FishGame(playerCount: 2, seed: 3);
+    game.newRound();
+    game.flap(1);
+
+    // A coral spawned left of both fish has been passed by both.
+    game.corals.add(CoralPair(-100, 200, 100));
+    game.update(1 / 60);
+    expect(game.score.value[1], 1);
+    expect(game.score.value[2], 1);
+  });
+
+  test('obstacle fish bump the fish instead of killing it', () {
+    final game = FishGame(playerCount: 2, seed: 3);
+    game.newRound();
+    game.flap(1);
+
+    game.obstacles.add(ObstacleFish(
+      game.fishes[0].worldX,
+      game.fishes[0].center.y,
+    ));
+    game.world.add(game.obstacles.last);
+    game.update(1 / 60);
+    expect(game.fishes[0].alive, isTrue);
+    expect(game.fishes[0].knock, lessThan(0));
+  });
+
+  test('corals come in random colours with branch decor', () {
+    final game = FishGame(playerCount: 2, seed: 9);
+    game.newRound();
+    game.flap(1);
+    // Rounds reset on their own, so collect colours across frames. The
+    // fish flap every frame so the leader keeps advancing (spawning
+    // corals) instead of stumbling on the seabed.
+    final colors = <Color>{};
+    for (var i = 0; i < 900; i++) {
+      game.update(1 / 60);
+      game.flap(1);
+      game.flap(2);
+      for (final c in game.corals) {
+        expect(FishGame.coralColors.contains(c.color), isTrue,
+            reason: 'coral colour not in the palette');
+        colors.add(c.color);
+      }
+    }
+    // With several corals spawned over time, more than one colour appears.
+    expect(colors.length, greaterThan(1));
+  });
+
+  testWidgets('rainbow tile opens the colour picker and applies a colour',
+      (tester) async {
+    final controller = await _makeController();
+    await tester.pumpWidget(MultiPlayerGamesApp(settings: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Player 1'));
+    await tester.pumpAndSettle();
+
+    // The preset palette shows; the rainbow tile opens the picker.
+    expect(find.text('Use this colour'), findsNothing);
+    await tester.tap(find.byIcon(Icons.colorize));
+    await tester.pumpAndSettle();
+    expect(find.text('Use this colour'), findsOneWidget);
+
+    // Tap the middle of the saturation/value box: a mid-saturation,
+    // mid-brightness version of the current hue — not the preset red.
+    final box = tester.getRect(find.byKey(const Key('saturation_value_box')));
+    await tester.tapAt(box.center);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use this colour'));
+    await tester.pumpAndSettle();
+
+    final expected = HSVColor.fromColor(const Color(0xFFD93A3A))
+        .withSaturation(0.5)
+        .withValue(0.5)
+        .toColor();
+    expect(controller.playerColor(1), expected);
+    // Persisted to storage as well.
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('playerColor1'), expected.toARGB32());
+  });
+
+  test('fish game appears in the registry for 2-4 players only', () {
+    final fish = gameRegistry.firstWhere((g) => g.id == 'fish');
+    expect(fish.supportsPlayerCount(1), isFalse);
+    expect(fish.supportsPlayerCount(2), isTrue);
+    expect(fish.supportsPlayerCount(4), isTrue);
+    expect(fish.instructions(2), isNot(fish.instructions(4)));
   });
 }

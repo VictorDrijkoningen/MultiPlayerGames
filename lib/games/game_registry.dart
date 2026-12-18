@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../screens/fish_screen.dart';
 import '../screens/golf_screen.dart';
 import '../screens/pool_screen.dart';
 
@@ -67,6 +68,21 @@ String _golfInstructions(int playerCount) {
       'hole; slow ones drop in. Sand slows your ball down.';
 }
 
+String _fishInstructions(int playerCount) {
+  final zoneText = playerCount == 2
+      ? 'The tap zones are marked with red and yellow on the seabed.'
+      : 'The tap zones are marked with the player colours on the seabed.';
+  return 'All fish swim together, and the rightmost fish leads the race '
+      'from the middle of the screen. Tap your colour\'s zone to flap '
+      'upwards; gravity constantly pulls you down.\n\n'
+      'Dodge the coral columns and the orange fish: bumping into anything '
+      'makes you stumble and drop back. When the leader stumbles, the '
+      'whole race slows down and everyone catches up — the lead is only '
+      'safe while you swim clean. Once your fish is pushed off the '
+      'screen, you are out.\n\n'
+      '$zoneText Last fish swimming wins the round.';
+}
+
 /// All games available in the app. Add new games here.
 final List<GameDefinition> gameRegistry = [
   GameDefinition(
@@ -88,5 +104,15 @@ final List<GameDefinition> gameRegistry = [
     instructions: _golfInstructions,
     instructionsImage: 'assets/images/instructions/golf.png',
     builder: (_, playerCount) => GolfScreen(playerCount: playerCount),
+  ),
+  GameDefinition(
+    id: 'fish',
+    title: 'Fish Flap',
+    description: 'Flap against the current — last fish swimming wins.',
+    minPlayers: 2,
+    maxPlayers: 4,
+    instructions: _fishInstructions,
+    instructionsImage: 'assets/images/instructions/fish.png',
+    builder: (_, playerCount) => FishScreen(playerCount: playerCount),
   ),
 ];
