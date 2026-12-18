@@ -202,7 +202,7 @@ def main():
     # Flat MPG wordmark in the sparse middle band, sized to fit it.
     text = "MPG"
     max_w = (BAND_RIGHT - BAND_LEFT - 40) * 3
-    size = 400
+    size = 650
     while True:
         font = ImageFont.truetype(
             "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size)
