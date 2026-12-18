@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:multiplayer_games/games/game_registry.dart';
@@ -730,6 +732,28 @@ void main() {
     expect(game.swimSpeedFor(game.fishes[1], leader), 0);
   });
 
+  test('fish collide with each other', () {
+    final game = FishGame(playerCount: 2, seed: 1);
+    game.newRound();
+    game.flap(1);
+
+    // Overlap fish 2 with fish 1.
+    game.fishes[1].worldX = game.fishes[0].worldX + 10;
+    game.fishes[1].center = Vector2(
+      game.fishes[1].worldX,
+      game.fishes[0].center.y,
+    );
+    game.update(1 / 60);
+
+    // Both take a bump and are pushed apart.
+    expect(game.fishes[0].stumble, greaterThan(0));
+    expect(game.fishes[1].stumble, greaterThan(0));
+    final dx = game.fishes[1].worldX - game.fishes[0].worldX;
+    final dy = game.fishes[1].center.y - game.fishes[0].center.y;
+    expect(math.sqrt(dx * dx + dy * dy),
+        greaterThanOrEqualTo(FishGame.fishRadius * 2 - 0.1));
+  });
+
   test('coral passes score for the players they passed', () {
     final game = FishGame(playerCount: 2, seed: 3);
     game.newRound();
@@ -761,14 +785,13 @@ void main() {
     final game = FishGame(playerCount: 2, seed: 9);
     game.newRound();
     game.flap(1);
-    // Rounds reset on their own, so collect colours across frames. The
-    // fish flap every frame so the leader keeps advancing (spawning
-    // corals) instead of stumbling on the seabed.
+    // Rounds reset on their own, so collect colours across frames. Only
+    // fish 1 flaps (staying clear of fish 2) so the leader keeps
+    // advancing and spawning corals.
     final colors = <Color>{};
     for (var i = 0; i < 900; i++) {
       game.update(1 / 60);
       game.flap(1);
-      game.flap(2);
       for (final c in game.corals) {
         expect(FishGame.coralColors.contains(c.color), isTrue,
             reason: 'coral colour not in the palette');

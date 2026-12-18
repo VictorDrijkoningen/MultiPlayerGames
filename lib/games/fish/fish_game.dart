@@ -567,6 +567,30 @@ class FishGame extends FlameGame with MultiTouchTapDetector {
         }
       }
     }
+
+    // Fish-fish collisions: separate the pair and bump both.
+    final swimmers = fishes.where((f) => f.alive).toList();
+    for (var i = 0; i < swimmers.length; i++) {
+      for (var j = i + 1; j < swimmers.length; j++) {
+        final a = swimmers[i];
+        final b = swimmers[j];
+        final dx = b.worldX - a.worldX;
+        final dy = b.center.y - a.center.y;
+        final dist = math.sqrt(dx * dx + dy * dy);
+        const minDist = fishRadius * 2;
+        if (dist >= minDist || dist == 0) continue;
+
+        final nx = dx / dist;
+        final ny = dy / dist;
+        final overlap = minDist - dist;
+        a.worldX -= nx * overlap / 2;
+        b.worldX += nx * overlap / 2;
+        a.center = Vector2(a.center.x, a.center.y - ny * overlap / 2);
+        b.center = Vector2(b.center.x, b.center.y + ny * overlap / 2);
+        _bump(a);
+        _bump(b);
+      }
+    }
   }
 
   void _updateScore() {
