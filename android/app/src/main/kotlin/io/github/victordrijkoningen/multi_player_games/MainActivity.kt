@@ -1,4 +1,4 @@
-package com.example.multiplayer_games
+package io.github.victordrijkoningen.multi_player_games
 
 import io.flutter.embedding.android.FlutterActivity
 
