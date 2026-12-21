@@ -234,7 +234,7 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
   /// The player whose turn it is (1-based). The Flutter overlay listens to
   /// this to show the current player's color indicator.
   final ValueNotifier<int> turnPlayer = ValueNotifier(1);
-  bool _wasMoving = false;
+  bool _shotActive = false;
   bool _cueBallPotted = false;
   int _pottedThisShot = 0;
 
@@ -276,7 +276,7 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
     _rerackTimer = -1;
     _cueBallPotted = false;
     turnPlayer.value = 1;
-    _wasMoving = false;
+    _shotActive = false;
 
     cueBall = _spawn(BallType.cue, headSpot);
 
@@ -345,13 +345,15 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
 
     // Turn tracking: once a shot has set the balls moving, the turn passes
     // to the next player when everything has come to rest again — unless
-    // the shooter sank a ball, in which case they shoot again.
+    // the shooter sank one of their own balls, in which case they shoot
+    // again. [shoot] marks the shot active immediately, so even a shot
+    // that starts and ends within a single frame resolves correctly.
     final anyMoving = balls.any((b) => !b.potted && !b.velocity.isZero());
     if (anyMoving) {
-      if (!_wasMoving) _pottedThisShot = 0; // a new shot is starting
-      _wasMoving = true;
-    } else if (_wasMoving) {
-      _wasMoving = false;
+      if (!_shotActive) _pottedThisShot = 0; // a new shot is starting
+      _shotActive = true;
+    } else if (_shotActive) {
+      _shotActive = false;
       if (_pottedThisShot == 0) {
         turnPlayer.value = turnPlayer.value % playerCount + 1;
       }
@@ -425,9 +427,24 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
     } else {
       ball.potted = true;
       ball.removeFromParent();
-      _pottedThisShot++; // sinking a ball earns another shot
+      // Only sinking your own colour earns another shot; potting another
+      // player's ball (or the neutral 8-ball) lets the turn pass. In solo
+      // play every ball is the player's own.
+      if (playerCount == 1 || _ballOwner(ball.type) == turnPlayer.value) {
+        _pottedThisShot++;
+      }
     }
   }
+
+  /// The player who owns [type]'s balls (matching the rack), or null for
+  /// the cue ball and the neutral 8-ball.
+  int? _ballOwner(BallType type) => switch (type) {
+        BallType.red => 1,
+        BallType.yellow => 2,
+        BallType.blue => 3,
+        BallType.purple => 4,
+        _ => null,
+      };
 
   void _respotCue(Ball cue) {
     var spot = headSpot.clone();
@@ -512,14 +529,24 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
     _aimingPointerId = null;
     aiming = false;
 
-    final cue = cueBall;
-    if (cue == null || dragStart == null || dragCurrent == null) return;
+    if (dragStart == null || dragCurrent == null) return;
 
     final pull = dragStart! - dragCurrent!; // shot direction is opposite the drag
     final dist = math.min(pull.length, maxDrag);
     if (dist >= minDrag && canShoot) {
-      cue.velocity = pull.normalized() * (dist / maxDrag * maxPower);
+      shoot(pull.normalized() * (dist / maxDrag * maxPower));
     }
+  }
+
+  /// Applies a shot to the cue ball and marks it as the active shot, so
+  /// the turn resolves once the table comes to rest (see [update]).
+  /// Public so tests can drive it directly.
+  void shoot(Vector2 velocity) {
+    final cue = cueBall;
+    if (cue == null || cue.potted) return;
+    cue.velocity = velocity;
+    _shotActive = true;
+    _pottedThisShot = 0; // a new shot is starting
   }
 
   @override

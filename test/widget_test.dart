@@ -256,17 +256,18 @@ void main() {
     Widget host() =>
         MaterialApp(home: const PoolScreen(playerCount: 2));
 
-    // Portrait window: the game area must sit inside a RotatedBox.
+    // Portrait window: the game area is rotated a quarter turn.
     tester.view.physicalSize = const Size(600, 800);
     await tester.pumpWidget(host());
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byType(RotatedBox), findsOneWidget);
+    expect(tester.widget<RotatedBox>(find.byType(RotatedBox)).quarterTurns, 1);
     expect(gameWidget, findsOneWidget);
 
-    // Landscape window: no rotation.
+    // Landscape window: no rotation (the RotatedBox stays mounted with
+    // quarterTurns 0, so the game is not remounted on rotation).
     tester.view.physicalSize = const Size(800, 600);
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byType(RotatedBox), findsNothing);
+    expect(tester.widget<RotatedBox>(find.byType(RotatedBox)).quarterTurns, 0);
     expect(gameWidget, findsOneWidget);
   });
 
@@ -451,11 +452,12 @@ void main() {
 
       final field = GolfGame.fieldRect;
       expect(game.obstacles.length, lessThanOrEqualTo(6), reason: 'seed $seed');
-      for (final rect in game.obstacles) {
-        expect(field.contains(rect.topLeft), isTrue, reason: 'seed $seed');
-        expect(field.contains(rect.bottomRight), isTrue, reason: 'seed $seed');
-        final nearTee = rect.inflate(GolfGame.ballRadius * 6);
-        final nearHole = rect.inflate(GolfGame.holeRadius + GolfGame.ballRadius * 6);
+      for (final obstacle in game.obstacles) {
+        final bounds = obstacle.bounds;
+        expect(field.contains(bounds.topLeft), isTrue, reason: 'seed $seed');
+        expect(field.contains(bounds.bottomRight), isTrue, reason: 'seed $seed');
+        final nearTee = bounds.inflate(GolfGame.ballRadius * 6);
+        final nearHole = bounds.inflate(GolfGame.holeRadius + GolfGame.ballRadius * 6);
         expect(nearTee.contains(game.tee.toOffset()), isFalse,
             reason: 'seed $seed: obstacle over tee');
         expect(nearHole.contains(game.hole.toOffset()), isFalse,
@@ -463,8 +465,10 @@ void main() {
       }
       for (var i = 0; i < game.obstacles.length; i++) {
         for (var j = i + 1; j < game.obstacles.length; j++) {
-          expect(game.obstacles[i].inflate(40).overlaps(game.obstacles[j]),
-              isFalse, reason: 'seed $seed: obstacles overlap');
+          expect(
+              game.obstacles[i].bounds.inflate(40).overlaps(game.obstacles[j].bounds),
+              isFalse,
+              reason: 'seed $seed: obstacles overlap');
         }
       }
     }
