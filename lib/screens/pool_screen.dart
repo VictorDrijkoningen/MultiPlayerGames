@@ -49,14 +49,17 @@ class _PoolScreenState extends State<PoolScreen> {
             // When the available space is taller than wide (desktop window
             // or an unlocked tablet), rotate the landscape table to fill
             // it. Pointer events are transformed by the rotation, so
-            // dragging keeps working.
+            // dragging keeps working. The RotatedBox is always present
+            // and only flips its quarterTurns, so the GameWidget stays
+            // mounted across orientation changes — remounting it
+            // mid-rotation used to leave the screen grey.
             Positioned.fill(
               child: OrientationBuilder(
                 builder: (context, orientation) {
-                  final table = GameWidget(game: _game);
-                  return orientation == Orientation.portrait
-                      ? RotatedBox(quarterTurns: 1, child: table)
-                      : table;
+                  return RotatedBox(
+                    quarterTurns: orientation == Orientation.portrait ? 1 : 0,
+                    child: GameWidget(game: _game),
+                  );
                 },
               ),
             ),
