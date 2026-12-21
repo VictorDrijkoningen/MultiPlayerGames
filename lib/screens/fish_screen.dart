@@ -41,8 +41,8 @@ class _FishScreenState extends State<FishScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       // No top bar: the game fills the whole screen. The actions from the
-      // old app bar float over the game in the top corners instead, the
-      // score floats in the bottom-left.
+      // old app bar float over the game in the top corners, the score
+      // floats top-center between them.
       body: ColoredBox(
         color: FishPalette.background,
         child: Stack(
@@ -71,7 +71,7 @@ class _FishScreenState extends State<FishScreen> {
             ),
             SafeArea(
               child: Align(
-                alignment: Alignment.bottomLeft,
+                alignment: Alignment.topCenter,
                 child: Padding(
                   padding: const EdgeInsets.all(8),
                   child: _ScoreBar(game: _game),
