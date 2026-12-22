@@ -1,0 +1,10 @@
+MultiPlayerGames is a collection of party games for 1-4 players on a single shared touchscreen. Pass the device around or gather around it — every game supports simultaneous multitouch input.
+
+Games included:
+- Pool (1-4 players): drag to aim and shoot, pot the balls using your own colour.
+- Golf (2-4 players): putt your ball into the hole, fewest strokes wins.
+- Fish Flap (2-4 players): race your fish through the coral while dodging obstacles.
+- Whack-a-Mole (2-4 players): tap the moles before your rivals do.
+- Dots and Boxes (2-4 players): classic grid game with live score tracking.
+
+No ads, no tracking, no permissions requested. Free and open source under GPLv3.
