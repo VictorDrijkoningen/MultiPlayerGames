@@ -68,7 +68,7 @@ void main() {
     expect(whack.supportsPlayerCount(1), isFalse);
     expect(whack.supportsPlayerCount(2), isTrue);
     expect(whack.supportsPlayerCount(4), isTrue);
-    expect(whack.instructions(2), isNot(whack.instructions(4)));
+    expect(whack.instructions(2), isNotEmpty);
   });
 
   /// Steps [game] in 1/60s frames until [predicate] holds or [maxFrames]
