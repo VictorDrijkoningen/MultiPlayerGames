@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../screens/fish_screen.dart';
+import '../screens/dots_and_boxes_screen.dart';
 import '../screens/golf_screen.dart';
 import '../screens/pool_screen.dart';
 import '../screens/whack_screen.dart';
@@ -99,6 +100,19 @@ String _whackInstructions(int playerCount) {
       'wins!';
 }
 
+String _dotsAndBoxesInstructions(int playerCount) {
+  final colorText = switch (playerCount) {
+    2 => 'Player 1 draws red lines, player 2 draws yellow lines.',
+    3 => 'Each player draws in their own color: red, yellow and blue.',
+    _ => 'Each player draws in their own color: red, yellow, blue and purple.',
+  };
+  return 'Players take turns tapping a line between two neighbouring dots. '
+      'Complete the fourth side of a box to claim it: you get 1 point per '
+      'box and take another turn.\n\n'
+      '$colorText When every box is claimed, the player with the most '
+      'boxes wins.';
+}
+
 /// All games available in the app. Add new games here.
 final List<GameDefinition> gameRegistry = [
   GameDefinition(
@@ -140,5 +154,16 @@ final List<GameDefinition> gameRegistry = [
     instructions: _whackInstructions,
     instructionsImage: 'assets/images/instructions/whack.png',
     builder: (_, playerCount) => WhackScreen(playerCount: playerCount),
+  ),
+  GameDefinition(
+    id: 'dots_and_boxes',
+    title: 'Dots and Boxes',
+    description: 'Connect the dots and claim the boxes.',
+    minPlayers: 2,
+    maxPlayers: 4,
+    instructions: _dotsAndBoxesInstructions,
+    instructionsImage: 'assets/images/instructions/dots_and_boxes.png',
+    builder: (_, playerCount) =>
+        DotsAndBoxesScreen(playerCount: playerCount),
   ),
 ];
