@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../screens/fish_screen.dart';
 import '../screens/golf_screen.dart';
 import '../screens/pool_screen.dart';
+import '../screens/whack_screen.dart';
 
 /// A game that can appear in the game hub.
 class GameDefinition {
@@ -84,6 +85,20 @@ String _fishInstructions(int playerCount) {
       '$zoneText Last fish swimming wins the round.';
 }
 
+String _whackInstructions(int playerCount) {
+  final colorText = switch (playerCount) {
+    2 => 'Player 1\'s moles wear red headbands, player 2\'s wear yellow.',
+    3 => 'Each player\'s moles wear their own color: red, yellow and blue.',
+    _ => 'Each player\'s moles wear their own color: red, yellow, blue and purple.',
+  };
+  return 'Moles pop up in the grid of holes and duck back down if you are '
+      'too slow. Tap a mole to whack it: the player whose color the '
+      'headband shows gets 1 point.\n\n'
+      '$colorText Every mole you tap scores for its owner, so pick your '
+      'targets carefully. Rounds last 20 seconds — the highest score '
+      'wins!';
+}
+
 /// All games available in the app. Add new games here.
 final List<GameDefinition> gameRegistry = [
   GameDefinition(
@@ -115,5 +130,15 @@ final List<GameDefinition> gameRegistry = [
     instructions: _fishInstructions,
     instructionsImage: 'assets/images/instructions/fish.png',
     builder: (_, playerCount) => FishScreen(playerCount: playerCount),
+  ),
+  GameDefinition(
+    id: 'whack',
+    title: 'Whack-a-Mole',
+    description: 'Tap the moles wearing your color.',
+    minPlayers: 2,
+    maxPlayers: 4,
+    instructions: _whackInstructions,
+    instructionsImage: 'assets/images/instructions/whack.png',
+    builder: (_, playerCount) => WhackScreen(playerCount: playerCount),
   ),
 ];
