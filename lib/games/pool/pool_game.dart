@@ -241,10 +241,22 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
   bool aiming = false;
   Vector2? dragStart;
   Vector2? dragCurrent;
-  double _rerackTimer = -1;
+
+  /// The player who won, shown in a pop-up for a few seconds. The table
+  /// is NOT reset afterwards; play can continue once the pop-up hides.
+  final ValueNotifier<int?> winPlayer = ValueNotifier(null);
+  static const double _winPopupTime = 3.0;
+  double _winTimer = -1;
+  bool _hasWinner = false;
+
+  /// Pot counter and the moment each player cleared their color, used to
+  /// pick a winner when several players are cleared at once.
+  int _potCounter = 0;
+  final Map<int, int> _clearedAt = {};
 
   bool get canShoot =>
       !aiming &&
+      _winTimer < 0 && // no shooting while the win pop-up is showing
       balls.every((b) => b.potted || b.velocity.length2 < _stopSpeed * _stopSpeed);
 
   bool get _allObjectBallsPotted =>
@@ -273,10 +285,14 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
       if (ball.isMounted) ball.removeFromParent();
     }
     balls.clear();
-    _rerackTimer = -1;
     _cueBallPotted = false;
     turnPlayer.value = 1;
     _shotActive = false;
+    _potCounter = 0;
+    _clearedAt.clear();
+    _hasWinner = false;
+    _winTimer = -1;
+    winPlayer.value = null;
 
     cueBall = _spawn(BallType.cue, headSpot);
 
@@ -332,10 +348,14 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
   @override
   void update(double dt) {
     super.update(dt);
-    if (_rerackTimer >= 0) {
-      _rerackTimer -= dt;
-      if (_rerackTimer <= 0) rack();
-      return;
+    if (_winTimer >= 0) {
+      _winTimer -= dt;
+      if (_winTimer <= 0) {
+        _winTimer = -1;
+        // The pop-up hides, but the table stays exactly as it is: anyone
+        // can keep playing (or use the replay button for a fresh rack).
+        winPlayer.value = null;
+      }
     }
 
     final h = math.min(dt, 1 / 30) / _substeps;
@@ -363,10 +383,6 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
     if (_cueBallPotted && !anyMoving) {
       _cueBallPotted = false;
       _respotCue(cueBall!);
-    }
-
-    if (_allObjectBallsPotted) {
-      _rerackTimer = 1.2; // brief pause, then a fresh rack
     }
   }
 
@@ -427,12 +443,67 @@ class PoolGame extends FlameGame with MultiTouchDragDetector {
     } else {
       ball.potted = true;
       ball.removeFromParent();
+      _potCounter++;
       // Only sinking your own colour earns another shot; potting another
       // player's ball (or the neutral 8-ball) lets the turn pass. In solo
       // play every ball is the player's own.
       if (playerCount == 1 || _ballOwner(ball.type) == turnPlayer.value) {
         _pottedThisShot++;
       }
+      _updateCleared();
+      _checkWin();
+    }
+  }
+
+  /// Whether the rack includes the black 8-ball (all player counts except
+  /// 3). The ball stays in [balls] after being potted, so this works for
+  /// the whole game.
+  bool get _hasEightBall => balls.any((b) => b.type == BallType.eight);
+
+  bool get _eightBallPotted =>
+      balls.any((b) => b.type == BallType.eight && b.potted);
+
+  /// Whether [player] has every ball of their color potted. In solo play
+  /// the single player owns every color.
+  bool _colorCleared(int player) {
+    if (playerCount == 1) return _allObjectBallsPotted;
+    final type = switch (player) {
+      1 => BallType.red,
+      2 => BallType.yellow,
+      3 => BallType.blue,
+      _ => BallType.purple,
+    };
+    return !balls.any((b) => b.type == type && !b.potted);
+  }
+
+  /// Records when each player first cleared their color.
+  void _updateCleared() {
+    for (var p = 1; p <= playerCount; p++) {
+      if (!_clearedAt.containsKey(p) && _colorCleared(p)) {
+        _clearedAt[p] = _potCounter;
+      }
+    }
+  }
+
+  /// Declares a winner once a cleared player also meets the 8-ball
+  /// condition (if the rack has one). If several players are cleared, the
+  /// one who cleared most recently wins. Only one win is declared per
+  /// rack; afterwards play can continue for fun.
+  void _checkWin() {
+    if (_hasWinner) return;
+    if (_hasEightBall && !_eightBallPotted) return;
+    int? winner;
+    var latest = -1;
+    _clearedAt.forEach((player, order) {
+      if (order > latest) {
+        latest = order;
+        winner = player;
+      }
+    });
+    if (winner != null) {
+      _hasWinner = true;
+      winPlayer.value = winner;
+      _winTimer = _winPopupTime;
     }
   }
 

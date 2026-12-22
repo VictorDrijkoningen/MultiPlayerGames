@@ -85,6 +85,20 @@ class _PoolScreenState extends State<PoolScreen> {
                 ),
               ),
             ),
+            // Win pop-up, centered; it hides itself after a few seconds
+            // and never blocks the table.
+            SafeArea(
+              child: Center(
+                child: IgnorePointer(
+                  child: ValueListenableBuilder<int?>(
+                    valueListenable: _game.winPlayer,
+                    builder: (context, winner, _) => winner == null
+                        ? const SizedBox.shrink()
+                        : _Banner('Player $winner wins!'),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -115,6 +129,31 @@ class _FloatingIconButton extends StatelessWidget {
           icon: Icon(icon, color: Colors.white),
           tooltip: tooltip,
           onPressed: onPressed,
+        ),
+      ),
+    );
+  }
+}
+
+/// Translucent centered pill with a short message.
+class _Banner extends StatelessWidget {
+  const _Banner(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black.withValues(alpha: 0.45),
+      borderRadius: BorderRadius.circular(24),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+        child: Text(
+          text,
+          style: Theme.of(context)
+              .textTheme
+              .titleMedium
+              ?.copyWith(color: Colors.white),
         ),
       ),
     );
