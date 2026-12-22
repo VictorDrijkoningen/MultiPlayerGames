@@ -46,9 +46,7 @@ class GameDefinition {
 String _poolInstructions(int playerCount) {
   final colorText = switch (playerCount) {
     1 => 'Play solo: pot the balls using the white cue ball.',
-    2 => 'Player 1 plays the red balls, player 2 the yellow ones. Take turns shooting.',
-    3 => 'Each player has their own colour: red, yellow and blue. Take turns shooting.',
-    _ => 'Each player has their own colour: red, yellow, blue and purple. Take turns shooting.',
+    _ => 'Each player has their own colour. Take turns shooting.',
   };
   return 'Press the white cue ball, drag away from where you want to '
       'shoot, and release. The further you drag, the harder the shot.\n\n'
@@ -56,14 +54,10 @@ String _poolInstructions(int playerCount) {
 }
 
 String _golfInstructions(int playerCount) {
-  final colourText = playerCount <= 2
-      ? 'Player 1 plays red, player 2 yellow.'
-      : 'Each player has their own colour: red, yellow, blue'
-          '${playerCount >= 4 ? ' and purple' : ' and blue'}.';
   return 'Everyone starts from the same tee. Press your ball, drag away '
       'from where you want to putt, and release. The further you drag, '
       'the harder the putt.\n\n'
-      '$colourText Take turns — the next player tees off once the ball '
+      'Each player plays their own color. Take turns — the next player tees off once the ball '
       'in play comes to a stop. Everyone can aim at the same time on a '
       'shared screen.\n\n'
       'Fewest strokes to sink every ball wins. Fast balls roll over the '
@@ -71,9 +65,6 @@ String _golfInstructions(int playerCount) {
 }
 
 String _fishInstructions(int playerCount) {
-  final zoneText = playerCount == 2
-      ? 'The tap zones are marked with red and yellow on the seabed.'
-      : 'The tap zones are marked with the player colours on the seabed.';
   return 'All fish swim together, and the rightmost fish leads the race '
       'from the middle of the screen. Tap your colour\'s zone to flap '
       'upwards; gravity constantly pulls you down.\n\n'
@@ -83,33 +74,23 @@ String _fishInstructions(int playerCount) {
       'whole race slows down and everyone catches up — the lead is only '
       'safe while you swim clean. Once your fish is pushed off the '
       'screen, you are out.\n\n'
-      '$zoneText Last fish swimming wins the round.';
+      'The tap zones are marked with the player colours on the seabed. Last fish swimming wins the round.';
 }
 
 String _whackInstructions(int playerCount) {
-  final colorText = switch (playerCount) {
-    2 => 'Player 1\'s moles wear red headbands, player 2\'s wear yellow.',
-    3 => 'Each player\'s moles wear their own color: red, yellow and blue.',
-    _ => 'Each player\'s moles wear their own color: red, yellow, blue and purple.',
-  };
   return 'Moles pop up in the grid of holes and duck back down if you are '
       'too slow. Tap a mole to whack it: the player whose color the '
       'headband shows gets 1 point.\n\n'
-      '$colorText Every mole you tap scores for its owner, so pick your '
+      ' Every mole you tap scores for its owner, so pick your '
       'targets carefully. Rounds last 20 seconds — the highest score '
       'wins!';
 }
 
 String _dotsAndBoxesInstructions(int playerCount) {
-  final colorText = switch (playerCount) {
-    2 => 'Player 1 draws red lines, player 2 draws yellow lines.',
-    3 => 'Each player draws in their own color: red, yellow and blue.',
-    _ => 'Each player draws in their own color: red, yellow, blue and purple.',
-  };
   return 'Players take turns tapping a line between two neighbouring dots. '
       'Complete the fourth side of a box to claim it: you get 1 point per '
       'box and take another turn.\n\n'
-      '$colorText When every box is claimed, the player with the most '
+      'Each player draws in their own color. When every box is claimed, the player with the most '
       'boxes wins.';
 }
 
