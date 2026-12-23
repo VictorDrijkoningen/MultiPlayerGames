@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
 
-import 'package:multiplayer_games/games/dots_and_boxes/dots_and_boxes_game.dart';
-import 'package:multiplayer_games/games/game_registry.dart';
+import 'package:multi_player_games/games/dots_and_boxes/dots_and_boxes_game.dart';
+import 'package:multi_player_games/games/game_registry.dart';
 
 void main() {
   DotsAndBoxesGame newGame() {

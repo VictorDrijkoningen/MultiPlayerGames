@@ -2,20 +2,20 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:multiplayer_games/games/game_registry.dart';
-import 'package:multiplayer_games/games/fish/fish_game.dart';
-import 'package:multiplayer_games/games/golf/golf_game.dart';
-import 'package:multiplayer_games/games/pool/pool_game.dart';
-import 'package:multiplayer_games/player_colors.dart';
-import 'package:multiplayer_games/screens/pool_screen.dart';
+import 'package:multi_player_games/games/game_registry.dart';
+import 'package:multi_player_games/games/fish/fish_game.dart';
+import 'package:multi_player_games/games/golf/golf_game.dart';
+import 'package:multi_player_games/games/pool/pool_game.dart';
+import 'package:multi_player_games/player_colors.dart';
+import 'package:multi_player_games/screens/pool_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flame/game.dart';
 
-import 'package:multiplayer_games/main.dart';
-import 'package:multiplayer_games/screens/main_menu_screen.dart';
-import 'package:multiplayer_games/screens/settings_screen.dart';
-import 'package:multiplayer_games/settings/settings_controller.dart';
+import 'package:multi_player_games/main.dart';
+import 'package:multi_player_games/screens/main_menu_screen.dart';
+import 'package:multi_player_games/screens/settings_screen.dart';
+import 'package:multi_player_games/settings/settings_controller.dart';
 
 Future<SettingsController> _makeController(
     {Map<String, Object> stored = const {}}) async {

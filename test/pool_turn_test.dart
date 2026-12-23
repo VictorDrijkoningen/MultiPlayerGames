@@ -1,9 +1,7 @@
-import 'dart:math' as math;
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
 
-import 'package:multiplayer_games/games/pool/pool_game.dart';
+import 'package:multi_player_games/games/pool/pool_game.dart';
 
 /// A ball resting just outside [PoolGame.pockets.first], close enough to
 /// be potted within one update by a slow roll towards the pocket.

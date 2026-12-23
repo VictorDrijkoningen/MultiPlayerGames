@@ -1,6 +1,6 @@
 {
-    "name": "multiplayer_games",
-    "short_name": "multiplayer_games",
+    "name": "MultiPlayerGames",
+    "short_name": "MultiPlayerGames",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

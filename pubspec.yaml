@@ -1,4 +1,4 @@
-name: multiplayer_games
+name: multi_player_games
 description: "MultiPlayerGames: shared-device (multitouch) 2D games — pool and golf — built with Flutter + Flame."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
